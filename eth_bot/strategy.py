@@ -14,6 +14,8 @@ CANDLE_SECONDS = 300
 FAVORITE_SECONDS = 120  # Time remaining three minutes after the open.
 SUBMISSION_GRACE = 3
 MAX_BOOK_AGE = 2
+QUOTE_DROP = Decimal("0.01")
+QUOTE_DROP_RMS_BPS = 15
 FEE_BUDGET_COEFFICIENT = Decimal("0.11")
 FEE_ROUNDING_BUFFER = Decimal("0.01")
 FEED_ERRORS = (
@@ -252,7 +254,8 @@ def favorite_entry(candle, stake, stream):
         move = reference_move(candle) * (1 if side == "YES" else -1)
         if move <= 0:
             return None, None, "ETH reference tied or opposed the favorite"
-        if not meets_volatility_threshold(move, recent_volatility(candle)):
+        rms = recent_volatility(candle)
+        if not meets_volatility_threshold(move, rms):
             return None, None, "insufficient history or move below half the recent RMS return"
         time.sleep(max(0, confirm_after - time.monotonic()))
         book, next_stamp, bid, ask = snapshot()
@@ -265,6 +268,10 @@ def favorite_entry(candle, stake, stream):
         cost = price if side == "YES" else 1 - price
         if cost > limit_cost or depth < quantity:
             return None, None, "price worsened or full size is no longer available"
+        # Compare the selected side's cost. For Down, a higher Yes bid makes Down cheaper.
+        if rms >= QUOTE_DROP_RMS_BPS and limit_cost - cost >= QUOTE_DROP:
+            reason = f"ETH quote guard | {limit_cost:.2f} to {cost:.2f} at {rms:.2f} bps RMS"
+            return None, None, reason
 
         return book, Order(side, price, quantity), None
     except FEED_ERRORS as exc:

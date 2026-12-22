@@ -15,6 +15,12 @@ Complete the [setup](SETUP.md) first. In a new shell, change to the repository r
 
 Only `--live` enables real orders. It defaults to a $25 cap and rejects larger values. The cap applies to each order, so losses can accumulate across markets. Stop the process with Ctrl+C. An order that has already filled remains open until settlement.
 
+## Check the ETH quote guard
+
+Both paper and live mode apply the guard automatically. The startup line includes `ETH quote guard: skip drops >= 1 cent at RMS >= 15 bps`.
+
+For example, if the favorite falls from 90¢ to 89¢ and recent ETH volatility is 15 basis points, the bot logs `skipped | ETH quote guard | 0.90 to 0.89 at 15.00 bps RMS`. It records the reason in `favorite_minute3_checks.skip_reason` before any order is reserved. At 14 basis points, the same price drop passes this check. An unchanged quote also passes. All other entry checks still apply.
+
 ## Keep the ledger across restarts
 
 The default file is `orders-us.sqlite3` next to `bot.py`. Use `--state /absolute/path/to/orders-us.sqlite3` on every command to select a different file. The ledger records paper and live checks separately. Run one live process per account and preserve its ledger. A fresh ledger cannot detect orders placed by a different installation.

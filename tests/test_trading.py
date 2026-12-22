@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from eth_bot import report, trading
+from eth_bot import report, strategy, trading
 from eth_bot.api import OrderWindowClosed
 from eth_bot.ledger import Ledger
 from eth_bot.strategy import Order, market_slug
@@ -68,6 +68,27 @@ class TradingTests(TestCase):
         self.settle()
         self.assertIn("0/0 wins", self.ledger.accuracy(True))
         self.assertIn("1 unfilled", report.live_profit(self.ledger, self.client))
+
+    def test_quote_guard_records_a_skip_before_reserving_or_submitting(self):
+        for live in (False, True):
+            self.stream.snapshot.side_effect = [book(180), book(181, ".87", ".89")]
+            with (
+                patch.object(trading, "favorite_entry", strategy.favorite_entry),
+                patch.object(strategy.time, "sleep"),
+                patch.object(strategy, "reference_move", return_value=D(10)),
+                patch.object(strategy, "recent_volatility", return_value=15) as volatility,
+                self.assertLogs("polymarket-bot", level="INFO") as logs,
+            ):
+                self.scan(live)
+            volatility.assert_called_once_with(candle())
+            self.assertIn("skipped | ETH quote guard", logs.output[0])
+        rows = self.db.execute(
+            "SELECT side, reserved, skip_reason FROM favorite_minute3_checks"
+        ).fetchall()
+        self.assertEqual(rows, [(None, 0, "ETH quote guard | 0.90 to 0.89 at 15.00 bps RMS")] * 2)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM us_orders").fetchone(), (0,))
+        self.client.buying_power.assert_not_called()
+        self.client.place_order.assert_not_called()
 
     def test_insufficient_cash_and_data_errors_skip(self):
         self.client.buying_power.return_value = D("24.99")

@@ -13,15 +13,23 @@ from urllib.error import HTTPError
 from eth_bot.api import LIVE_STAKE, USClient, credentials
 from eth_bot.ledger import Ledger
 from eth_bot.report import live_profit
-from eth_bot.strategy import FEE_ROUNDING_BUFFER, FEED_ERRORS
+from eth_bot.strategy import (
+    FEE_ROUNDING_BUFFER,
+    FEED_ERRORS,
+    QUOTE_DROP,
+    QUOTE_DROP_RMS_BPS,
+)
 from eth_bot.trading import run
 
 DEFAULT_STATE = Path(__file__).resolve().with_name("orders-us.sqlite3")
 LOG = logging.getLogger("polymarket-bot")
+QUOTE_GUARD = (
+    f"ETH quote guard: skip drops >= {QUOTE_DROP * 100:.0f} cent at RMS >= {QUOTE_DROP_RMS_BPS} bps"
+)
 
 
 def arguments(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser = argparse.ArgumentParser(description=__doc__, epilog=QUOTE_GUARD, allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--once", action="store_true", help="one paper check at the next minute-three window"
@@ -88,8 +96,9 @@ def main(argv=None):
             print("Polymarket US accepted the read-only balance request.")
             return 0
         LOG.info(
-            "%s | ETH 5m | minute-three volatility filter | $%s cap",
+            "%s | ETH 5m | minute-three volatility filter | %s | $%s cap",
             "LIVE" if args.live else "Paper",
+            QUOTE_GUARD,
             args.stake,
         )
         with closing(sqlite3.connect(args.state, timeout=2)) as db:

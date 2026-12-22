@@ -40,11 +40,28 @@ class StrategyTests(TestCase):
         self.assertEqual(up.side, "YES")
         down = decide("-10", first=book(180, ".10", ".12"), second=book(181, ".10", ".12"))
         self.assertEqual((down.side, down.side_price, down.quantity), ("NO", D(".90"), up.quantity))
-        self.assertEqual(decide(second=book(181, ".87", ".89")).quantity, up.quantity)
         self.assertIsNone(decide("9.9999"))
         self.assertIsNone(decide("-20"))
         self.assertIsNone(decide(vol=0))
         self.assertIsNone(decide(vol=None))
+
+    def test_quote_guard_requires_both_a_cent_drop_and_high_volatility(self):
+        cheaper = book(181, ".87", ".89")
+        self.assertIsNone(decide(vol=15, second=cheaper))
+        self.assertIsNone(decide(vol=20, second=book(181, ".85", ".86")))
+        unchanged = decide(vol=20)
+        below = decide(vol=14.999, second=cheaper)
+        self.assertEqual(below.side_price, D(".89"))
+        self.assertEqual(below.quantity, unchanged.quantity)
+
+    def test_down_quote_guard_tracks_one_minus_the_best_bid(self):
+        first = book(180, ".10", ".12")
+        cheaper = book(181, ".11", ".12")
+        self.assertIsNone(decide("-10", vol=15, first=first, second=cheaper))
+        allowed = decide("-10", vol=14, first=first, second=cheaper)
+        self.assertEqual((allowed.side, allowed.side_price), ("NO", D(".89")))
+        same_bid = decide("-10", vol=15, first=first, second=book(181, ".10", ".11"))
+        self.assertEqual(same_bid.side_price, D(".90"))
 
     def test_fee_reserve_and_rounding(self):
         for i in range(1, 100):

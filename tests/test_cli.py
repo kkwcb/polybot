@@ -72,8 +72,12 @@ class CliTests(TestCase):
                 patch("eth_bot.strategy.recent_volatility", return_value=20),
                 patch("time.time", return_value=181),
                 patch("time.sleep"),
+                self.assertLogs("polymarket-bot", level="INFO") as logs,
             ):
                 self.assertEqual(bot.main(["--once", "--state", str(state), "--stake", "25"]), 0)
+                self.assertIn(
+                    "ETH quote guard: skip drops >= 1 cent at RMS >= 15 bps", logs.output[0]
+                )
                 client.return_value.place_order.assert_not_called()
                 client.return_value.buying_power.assert_not_called()
             with closing(sqlite3.connect(state)) as db:
